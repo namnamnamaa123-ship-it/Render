@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LIQI - Quản lý Key</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1220;color:#eef2ff;font:15px system-ui,Arial}
+main{max-width:1000px;margin:36px auto;padding:20px}.panel{background:#171f33;border:1px solid #293550;border-radius:14px;padding:20px;margin:14px 0}
+h1{margin:0 0 8px}input,select,button{padding:11px;border-radius:8px;border:1px solid #3a4968;background:#0e1729;color:#fff}
+input{width:100%;margin:7px 0}button{cursor:pointer;background:#345eea;border:0;font-weight:600}button.secondary{background:#344158}button.danger{background:#a83248}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.hidden{display:none}.muted{color:#aab6d0}.notice{padding:10px;background:#243454;border-radius:8px;margin:10px 0;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-bottom:1px solid #2b3852;font-size:13px}td button{padding:7px;margin:2px}
+@media(max-width:650px){main{padding:12px;margin:10px auto}.tablewrap{overflow-x:auto}}
+</style></head>
+<body><main>
+<h1>LIQI Key Manager</h1><div class="muted">Trang quản lý key kết nối trực tiếp với License API.</div>
+<section id="login" class="panel">
+<h3>Đăng nhập quản trị</h3>
+<input id="username" autocomplete="username" placeholder="Tài khoản">
+<input id="password" type="password" autocomplete="current-password" placeholder="Mật khẩu">
+<button onclick="login()">Đăng nhập</button><div id="loginMsg" class="notice hidden"></div>
+</section>
+<section id="dashboard" class="hidden">
+<div class="panel">
+<div class="row"><div><h3>Tạo key mới</h3><div class="muted">Key chỉ hiển thị một lần sau khi tạo.</div></div>
+<select id="duration"><option value="7">7 ngày</option><option value="30">30 ngày</option><option value="90">90 ngày</option><option value="365">365 ngày</option><option value="0">Vĩnh viễn</option></select>
+<button onclick="createKey()">Tạo key</button></div>
+<div id="created" class="notice hidden"></div>
+</div>
+<div class="panel"><div class="row"><h3>Danh sách key</h3><button class="secondary" onclick="loadKeys()">Làm mới</button></div>
+<div class="tablewrap"><table><thead><tr><th>Key (4 ký tự cuối)</th><th>Trạng thái</th><th>Thiết bị</th><th>Hết hạn</th><th>Thao tác</th></tr></thead><tbody id="keys"></tbody></table></div>
+<button class="secondary" onclick="logout()">Đăng xuất</button></div>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);
+async function api(url,options={}) {
+  const r=await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
+  const data=await r.json().catch(()=>({message:'Lỗi phản hồi máy chủ'}));
+  if(!r.ok) throw new Error(data.message||'Có lỗi xảy ra'); return data;
+}
+function msg(id,text){$(id).textContent=text;$(id).classList.remove('hidden')}
+async function login(){try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});showDashboard()}catch(e){msg('loginMsg',e.message)}}
+async function showDashboard(){ $('login').classList.add('hidden');$('dashboard').classList.remove('hidden');await loadKeys() }
+async function logout(){await api('/api/admin/logout',{method:'POST'});location.reload()}
+async function createKey(){try{const d=await api('/api/admin/keys',{method:'POST',body:JSON.stringify({durationDays:Number($('duration').value)})});msg('created','Key mới: '+d.key+'\nHãy sao chép và lưu lại ngay. Máy chủ không lưu key dạng chữ thường.');await loadKeys()}catch(e){alert(e.message)}}
+function date(v){return v?new Date(v).toLocaleString('vi-VN'):'Vĩnh viễn'}
+async function action(id,body){try{await api('/api/admin/keys/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(body)});await loadKeys()}catch(e){alert(e.message)}}
+async function loadKeys(){const d=await api('/api/admin/keys');$('keys').innerHTML='';for(const k of d.keys){const tr=document.createElement('tr');const cells=[k.keyHint,k.active?'Đang hoạt động':'Đã khóa',k.deviceId||'Chưa liên kết',date(k.expiresAt)];for(const value of cells){const td=document.createElement('td');td.textContent=value;tr.appendChild(td)}const td=document.createElement('td');const toggle=document.createElement('button');toggle.className=k.active?'danger':'secondary';toggle.textContent=k.active?'Khóa':'Mở khóa';toggle.onclick=()=>action(k.id,{active:!k.active});const unlink=document.createElement('button');unlink.className='secondary';unlink.textContent='Gỡ thiết bị';unlink.onclick=()=>action(k.id,{unlinkDevice:true});td.append(toggle,unlink);tr.appendChild(td);$('keys').appendChild(tr)}}
+(async()=>{try{await api('/api/admin/me');await showDashboard()}catch(_){}})();
+</script></body></html>
